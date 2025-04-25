@@ -1,0 +1,66 @@
+
+name: P&G Snyk Scannning
+
+on:
+  pull_request_target:  # will always use the workflow definition from master/main, not your PR!
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  merge_group:
+    types: [checks_requested]
+
+jobs:
+  Snyk_code_scan:
+    runs-on: ubuntu-latest
+    env:
+       CW_RUNTIME_PYTHON_VERSION: '3.10'
+    steps:
+      - name: Login to the GitHub Container Registry for getting Continuous Winning
+        uses: azure/docker-login@v1
+        with:
+          login-server: ghcr.io
+          username: pgcw
+          password: ${{ secrets.PG_DNA_GITHUB_TOKEN }}
+
+      - uses: actions/checkout@v3.3.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Post Snyk report for code analysis
+        uses: ./cw
+        with:
+          check: post-snyk-report
+          args: |
+            --token ${{ secrets.GITHUB_TOKEN }} --snyk-token ${{ secrets.SNYK_TOKEN }}
+            --task code --directory src/sample_ignore
+            --severity-threshold medium
+
+  Snyk_dependency_scan:
+    runs-on: ubuntu-latest
+    env:
+        CW_RUNTIME_PYTHON_VERSION: '3.10'
+    steps:
+      - name: Login to the GitHub Container Registry for getting Continuous Winning
+        uses: azure/docker-login@v1
+        with:
+          login-server: ghcr.io
+          username: pgcw
+          password: ${{ secrets.PG_DNA_GITHUB_TOKEN }}
+
+      - uses: actions/checkout@v3.3.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Post Snyk report for dependencies analysis
+        uses: ./cw
+        with:
+          check: post-snyk-report
+          args: |
+            --token ${{ secrets.GITHUB_TOKEN }} --snyk-token ${{ secrets.SNYK_TOKEN }}
+            --task dependencies --severity-threshold medium
+            --gh-token ${{ secrets.PG_DNA_GITHUB_TOKEN }}

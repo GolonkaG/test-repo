@@ -1,0 +1,21 @@
+{
+    "dev": {
+        "jobs": [
+            {
+                "name": "hello-world-job",
+                "new_cluster": {
+                    "spark_version": "13.0.x-cpu-ml-scala2.12",
+                    "node_type_id": "Standard_F4",
+                    "num_workers": 1
+                },
+                "spark_python_task": {
+                    "python_file": "file://src/sample_ignore/jobs/hello_world_job/entrypoint.py",
+                    "parameters": [
+                        "--times",
+                        "3"
+                    ]
+                }
+            }
+        ]
+    }
+}

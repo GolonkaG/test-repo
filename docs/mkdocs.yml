@@ -1,0 +1,52 @@
+site_name: sample_ignore
+
+repo_name: procter-gamble/ds-cf-sample-ignore
+repo_url: https://github.com/procter-gamble/ds-cf-sample-ignore
+edit_uri: ""
+
+use_directory_urls: false
+
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+  logo: assets/pg.svg
+  palette:
+    scheme: custom
+    primary: light blue
+    accent: blue
+
+nav:
+    - 'Introduction': 'index.md'
+    - 'Modules':
+      - 'sample_ignore.helloworld': 'modules/sample_ignore.helloworld.md'
+      - 'sample_ignore.exe':
+        - 'Getting started': 'modules/sample_ignore.exe/getting_started.md'
+        - 'Source code': 'modules/sample_ignore.exe/source_code.md'
+
+markdown_extensions:
+- admonition
+- pymdownx.emoji
+- pymdownx.highlight
+- pymdownx.superfences
+- pymdownx.magiclink
+- pymdownx.tasklist
+- toc:
+    permalink: "¤"
+
+plugins:
+- search
+- mkdocstrings:
+    handlers:
+      python:
+        paths: [../src]
+        setup_commands:
+        - import sys
+        - from unittest.mock import MagicMock as mock
+        selection:
+          filters:
+          - "!^_"       # It excludes all private directories, modules, methods, and so on
+          - "!^tests$"  # It excludes all /tests directories
+          - "^__.*__$"  # It forces to generate documentation for all magic methods
+          - "!^mockups$" # Excludes classes inherited from two base classes, due to docs generation error
+- autorefs

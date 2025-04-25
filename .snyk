@@ -1,0 +1,81 @@
+# Snyk (https://snyk.io) policy file, patches or ignores known vulnerabilities.
+# ignores vulnerabilities until expiry date; change duration by modifying expiry date
+# the following entries are examples
+ignore:
+  'snyk:lic:pip:certifi:MPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:cowsay:GPL-3.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T09:50:37.628Z
+        created: 2024-04-03T09:50:37.633Z
+  'snyk:lic:pip:flake8-import-order:LGPL-3.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:pathspec:MPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:pytest-html:MPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:pytest-metadata:MPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:flake8-builtins:GPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'SNYK-PYTHON-REQUESTS-5595532':
+    - '*':
+        reason: pg-de-cf-dnalib[mlx] 0.7.2 depends on requests<=2.27.1
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'SNYK-PYTHON-REQUESTS-6928867':
+    - '*':
+        reason: pg-de-cf-dnalib[mlx] 0.7.2 depends on requests<=2.27.1
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-04-03T10:57:10.510Z
+  'snyk:lic:pip:fqdn:MPL-2.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+  'SNYK-PYTHON-JINJA2-6150717':
+    - '*':
+        reason: Problem with cython >3
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+  'SNYK-PYTHON-JINJA2-6809379':
+    - '*':
+        reason: Problem with cython >3
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+  'snyk:lic:pip:pygithub:LGPL-3.0':
+    - '*':
+        reason: None Given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+  'SNYK-PYTHON-MKDOCSMATERIAL-7856160':
+    - '*':
+        reason: None given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+  'SNYK-PYTHON-PIP-6036008':
+    - '*':
+        reason: None given
+        expires: 2025-06-01T10:57:10.507Z
+        created: 2024-11-28T10:57:10.510Z
+patch: {}
+version: v1.25.0
