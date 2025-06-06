@@ -51,7 +51,7 @@ jobs:
     # Do not remove: useful for debug purposes
     - name: Dump event JSON and environment
       run: cat "$GITHUB_EVENT_PATH"; env
-    
+
     # Do not remove: it fetches your code in the current dir
     - name: Fetch code
       uses: actions/checkout@v4
@@ -59,19 +59,19 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         submodules: false
         fetch-depth: 0
-    
+
     - name: Validate USER_GITHUB_TOKEN token
       env:
-          USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
       run: bash test/github_token_validation.sh
-    
+
     - name: Configure USER_GITHUB_TOKEN as default git token on github.com/procter-gamble only
       env:
-          USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
       run: |
-          set -e
-          git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=$USER_GITHUB_TOKEN; }; f"
-          echo '::warning::Using USER_GITHUB_TOKEN for git operations on github.com/procter-gamble'
+        set -e
+        git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=$USER_GITHUB_TOKEN; }; f"
+        echo '::warning::Using USER_GITHUB_TOKEN for git operations on github.com/procter-gamble'
 
     # Do not remove: it enables Continuous Winning
     - name: Login to the GitHub Docker Registry for getting Continuous Winning
@@ -132,14 +132,14 @@ jobs:
       uses: actions/setup-python@v3.1.2
       with:
         python-version: ${{ matrix.python-version }}
-    
+
     # The actions/setup-python action automatically deprecates an old patch version of Python as
     # soon as a new one is released. So, 3.7.6 gets deprecated as soon as 3.7.7 is out. We can
     # only specify major.minor in the setup, but we need to know the full version for the cache
     - name: Retrieve exact Python minor version
       id: get-exact-py-ver
       run: echo "python-version=$(python -V | grep -oE '([0-9]+\.){2}[0-9]+' | head -n1)" >> "$GITHUB_OUTPUT"
-    
+
     - name: Restore venv from cache for Python ${{ steps.get-exact-py-ver.outputs.python-version }}
       uses: actions/cache/restore@v3
       id: cache-venv
@@ -150,7 +150,7 @@ jobs:
     - name: Create venv
       if: steps.cache-venv.outputs.cache-hit != 'true'
       run: python -m venv .venv
-    
+
     - name: Add Robust uv pip - retry some times before giving up
       run: |
         ROBUST_PIP_DIR=$(mktemp -d)
@@ -170,7 +170,7 @@ jobs:
       run: |
         set -e
         pip install -U uv setuptools
-    
+
     # Install the Python dependencies only
     - name: Install Python Dependencies
       if: steps.cache-venv.outputs.cache-hit != 'true'
@@ -235,7 +235,7 @@ jobs:
     - name: PLACEHOLDER_PRE_PIPELINE_END
       run: |
         echo "If you need to update steps which happens before any packaging runs, add your steps before this one"
-    
+
     - name: Run PyrogAI AIF Model Packaging
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -271,5 +271,5 @@ jobs:
         echo "If you need to update steps which happens after any packaging runs, add your steps after this one"
 
     - name: PLACEHOLDER_POST_PIPELINE_END
-      run: |
+      run: |-
         echo "If you need to update steps which happens after any packaging runs, add your steps before this one"
