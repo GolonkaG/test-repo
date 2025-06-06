@@ -1,3 +1,36 @@
-# Place all aif pipeline run commands which should be executed instead of default CICD aif pipeline run --all-pipelines
-# example: aif pipeline run --pipelines my_pipe --platform Local --scope my-scope -p myparam=myvalue
-# One command per line, lines starting with # are skipped, at least one line starting with aif, if there is no commands to execute, CICD will run --all-pipelines instead
+aif pipeline run --environment dev --platform Local --no-github-deployments --pipelines pipeline_1   -t relval_tag=${RANDOM_TAG} --providers "Local Provider" -p empty_cli="" 
+
+aif pipeline notebook --pipelines pipeline_1
+sed -i 's/value_to_override//' notebooks/pipeline_1.ipynb
+nbtb run notebooks/pipeline_1.ipynb --quiet --output-json  pipeline_1_output.json
+ERRORS_TOTAL=$(cat pipeline_1_output.json |
+python3 -c "import json,sys;print(json.load(sys.stdin)[0]['with errors']['total'])");
+if [[ $ERRORS_TOTAL > 0.0 ]];
+    then echo "Failed notebook: pipeline_1_output.json"
+    cat notebooks/pipeline_1-run.ipynb
+    exit 1
+else echo "OK - pipeline_1_output_json" ; fi;
+            
+
+set -e
+
+aif
+
+aif step new -f my_first_step.py --use-default-class-name
+
+aif pipeline list-templates
+
+aif pipeline from-template --pipe-name ml_skeleton
+
+aif step run --pipeline-name ml_skeleton --step-name preprocessing -p contry="FR" --scope ml-skeleton
+
+aif step run --pipeline-name ml_skeleton --step-name preprocessing -p contry="FR"
+
+aif pipeline run --pipelines ml_skeleton -p country="FR"
+
+aif pipeline run --pipelines ml_skeleton -p country="FR" --scope ml-skeleton
+
+aif pipeline run --pipelines ml_skeleton -p country="FR" --environment local
+
+            
+

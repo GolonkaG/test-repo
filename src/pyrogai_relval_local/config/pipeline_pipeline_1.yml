@@ -288,3 +288,16 @@ platforms:
 - LLICRService
 - Local
 - Vertex
+env_specific_params:
+  local:
+    a: 2
+    b: 3
+  dev:
+    a: 3
+    b: 2
+  stg:
+    a: 2
+    b: 2
+  prod:
+    a: 3
+    b: 3
