@@ -154,6 +154,7 @@ jobs:
     - name: Save venv to Python dependencies to cache
       if: steps.cache-venv.outputs.cache-hit != 'true'
       uses: actions/cache/save@v3
+      id: cache-save
       with:
         path: .venv
         key: ${{ steps.cache-venv.outputs.cache-primary-key }}
@@ -166,6 +167,7 @@ jobs:
         robust_pip install --no-deps -e .
 
     - name: Run aif self update
+      id: self-update
       env:
         TARGET_PYROGAI_VERSION: ${{ github.event.inputs.target_pyrogai_version }}
         USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
@@ -173,24 +175,21 @@ jobs:
         set -e
         source .venv/bin/activate
         #
+        # Create a new branch for testing self update
+        PR_BRANCH_NAME="testselfupdate-$(git rev-parse HEAD)-$TARGET_PYROGAI_VERSION"
+        echo "PR_BRANCH_NAME=$PR_BRANCH_NAME" >> $GITHUB_ENV  # available to other steps in the workflow - hope it's unique :)
+        git checkout -b "$PR_BRANCH_NAME"
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+
+        #
         # 1. We run self update
         aif self update --version "$TARGET_PYROGAI_VERSION" --no-prompt
         # 2. We install the new dependencies
         robust_pip install -r requirements.txt
         # 3. We run the cleanup via finalize
         aif self update --finalize  --no-prompt
-
-    - name: Create new branch for self update
-      env:
-        TARGET_PYROGAI_VERSION: ${{ github.event.inputs.target_pyrogai_version }}
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        set -e
-        PR_BRANCH_NAME="testselfupdate-$(git rev-parse HEAD)-$TARGET_PYROGAI_VERSION"
-        echo "PR_BRANCH_NAME=$PR_BRANCH_NAME" >> $GITHUB_ENV  # available to other steps in the workflow - hope it's unique :)
-        git checkout -b "$PR_BRANCH_NAME"
-        git config --local user.email "action@github.com"
-        git config --local user.name "GitHub Action"
+        
         git add --all -v
         # Here we check if there is anything to commit. We assume failures in `git commit` == nothing to commit
         ERR=0
