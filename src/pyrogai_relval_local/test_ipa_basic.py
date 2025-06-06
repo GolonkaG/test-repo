@@ -85,7 +85,7 @@ def test_livez_ipazero(ipa_url_prefix: str, headers: dict[str, str], ipazero_bac
                 continue
             filtered_pods = [pod for pod in msg["pods"].keys() if pattern.match(pod)]
             for pod in filtered_pods:
-                component = msg["pods"][pod]["status"] in ("Running", )
+                component = msg["pods"][pod]["status"] in ("Running",)
                 if not component:
                     test_status = False
                     failure_reason = f"pod {pod} was not in running state"
@@ -93,3 +93,15 @@ def test_livez_ipazero(ipa_url_prefix: str, headers: dict[str, str], ipazero_bac
                 break  # early return with True
             time.sleep(2)
         assert test_status, f"IPA 0% livez test failed due to: {failure_reason}"
+
+
+@pytest.mark.ipa
+def test_my_sample_endpoint(ipa_url_prefix, headers) -> None:
+    """Test the /my_sample_endpoint/{status} endpoint from custom_ipa_endpoints."""
+    try:
+        resp = requests.get(f"{ipa_url_prefix}/my_sample_endpoint/200", headers=headers)
+        resp.raise_for_status()
+    except requests.exceptions.HTTPError as e:
+        pytest.fail(str(e), pytrace=False)
+
+    assert 200 == resp.json()["my sample endpoint status"]

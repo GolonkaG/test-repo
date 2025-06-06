@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from aif.ipa import NoAuth, Request, Response, Security, ipa, NoAuth, Security
+from aif.ipa import NoAuth, Request, Response, Security, ipa
 from pydantic import BaseModel, Field
 
 
