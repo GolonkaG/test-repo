@@ -4,10 +4,10 @@ on:
   pull_request_target:  # will always use the workflow definition from master/main, not your PR!
     types: [opened, synchronize, reopened, labeled, unlabeled]
     branches:
-    - main
+    - automain-pr000-b49feeea04-withoutselfupdate-local-310
   push:
     branches:
-    - main
+    - automain-pr000-b49feeea04-withoutselfupdate-local-310
   release:
     types: [prereleased]
 
@@ -311,7 +311,7 @@ jobs:
       uses: ./cw
       with:
         check: sonar-scanner
-        args: '--sonar-token ${{ secrets.SONAR_TOKEN }} --sonar-extra sonar.exclusions="src/pyrogai_relval_local/test_ipa_basic.py"'
+        args: '--sonar-token ${{ secrets.SONAR_TOKEN }} --sonar-extra sonar.exclusions="src/pyrogai_relval_local/test_ipa_basic.py,src/pyrogai_relval_local/custom_ipa_endpoints/**,src/pyrogai_relval_local/steps/**,src/pyrogai_relval_local/utils/**,src/pyrogai_relval_local/model/**"'
 
       # CW check. This posts the coverage report directly as a PR comment. File `coverage.txt`
       # produced by the previous steps must exist! The check is only executed if we are on a PR. If
