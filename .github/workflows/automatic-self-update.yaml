@@ -175,21 +175,20 @@ jobs:
         set -e
         source .venv/bin/activate
         #
-        # Create a new branch for testing self update
-        PR_BRANCH_NAME="testselfupdate-$(git rev-parse HEAD)-$TARGET_PYROGAI_VERSION"
-        echo "PR_BRANCH_NAME=$PR_BRANCH_NAME" >> $GITHUB_ENV  # available to other steps in the workflow - hope it's unique :)
-        git checkout -b "$PR_BRANCH_NAME"
-        git config --local user.email "action@github.com"
-        git config --local user.name "GitHub Action"
-
-        #
         # 1. We run self update
         aif self update --version "$TARGET_PYROGAI_VERSION" --no-prompt
         # 2. We install the new dependencies
         robust_pip install -r requirements.txt
         # 3. We run the cleanup via finalize
         aif self update --finalize  --no-prompt
-        
+        #
+        # Create a new branch for testing self update
+        PR_BRANCH_NAME="gg3-testselfupdate-$(git rev-parse HEAD)-$TARGET_PYROGAI_VERSION"
+        echo "branch-name=$PR_BRANCH_NAME" >> $$GITHUB_OUTPUT  # available to other steps in the workflow - hope it's unique :)
+
+        git checkout -b "$PR_BRANCH_NAME"
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
         git add --all -v
         # Here we check if there is anything to commit. We assume failures in `git commit` == nothing to commit
         ERR=0
@@ -198,7 +197,15 @@ jobs:
             echo "::error::Nothing to commit, we cannot open a PR for testing self update as there was no change."
             exit 1
         fi
-        git push --set-upstream origin "$PR_BRANCH_NAME"
+        # git push --set-upstream origin "$PR_BRANCH_NAME"
+        # git push https://${{ secrets.USER_GITHUB_TOKEN }}@github.com/procter-gamble/ds-cf-golonka-test.git "$PR_BRANCH_NAME"
+
+    - name: Push Changes
+      uses: ad-m/github-push-action@master
+      with:
+        github_token: ${{ secrets.USER_GITHUB_TOKEN }}
+        force: true
+        branch: ${{ steps.self-update.outputs.branch-name }}
 
     - name: Create PR
       env:
