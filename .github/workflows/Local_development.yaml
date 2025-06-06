@@ -88,7 +88,7 @@ jobs:
       uses: ./cw
       with:
         check: cancel-uncompleted-workflows
-        args: '--token ${{ secrets.USER_GITHUB_TOKEN }} --workflows Local_development.yaml --preserve-run most-recent'
+        args: --token ${{ secrets.USER_GITHUB_TOKEN }} --workflows Local_development.yaml --preserve-run most-recent
 
     - name: Define ANSI colors for nice console prints
       run: |
@@ -392,6 +392,20 @@ jobs:
     - name: PLACEHOLDER_POST_PIPELINE_END
       run: |
         echo "If you need to update steps which happens after any pipeline runs, add your steps before this one"
+    - name: Run IPA and tests
+      env:
+        IPA_URL_PREFIX: http://localhost:8080
+        IPA_DEPLOYMENT_NAME: dev
+        GIT_DEPLOY_REF: ${{ github.event.pull_request.head.sha }}
+      run: |-
+        set -e
+        source .venv/bin/activate
+        host=$(echo $IPA_URL_PREFIX | cut -d"/" -f3 | cut -d":" -f1)
+        port=$(echo $IPA_URL_PREFIX | cut -d"/" -f3 | cut -d":" -f2)
+        ipa run --host $host --port $port test/ipa.json &
+        timeout 30 bash -c 'while [[ "$(curl -s $IPA_URL_PREFIX/livez -w ''%{http_code}'' -o resp.json)" != "200" ]]; do sleep 5; done' || false
+        echo "::notice::IPA has been deployed: you can run tests against your IPA instance from this PR by referring to the IPA_URL_PREFIX variable available in your tests - currently set to ${IPA_URL_PREFIX}"
+        python test/run_pytest_cov.py --no-parallel --markers ipa
     - name: aif publish summary
       if: env.is_provider_names_set
       run: |-
