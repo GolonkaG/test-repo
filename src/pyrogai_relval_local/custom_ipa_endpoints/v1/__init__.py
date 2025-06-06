@@ -1,7 +1,7 @@
 """Add scoped endpoints to IPA using FastAPI."""
 from typing import Any
 
-from aif.ipa import IPARouter, NoAuth, Request, Response, Security
+from aif.ipa import IPARouter, NoAuth, Request, Response, Security, NoAuth, Security
 from pydantic import BaseModel, Field
 
 router = IPARouter()
