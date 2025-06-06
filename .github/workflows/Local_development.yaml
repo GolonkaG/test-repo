@@ -315,6 +315,15 @@ jobs:
         fi
 
     - name: |-
+        Validate tag
+      run: |-
+        source .venv/bin/activate && python src/pyrogai_relval_local/utils/tag_validation.py src/pyrogai_relval_local/config/provider_local.yml relval_tag ${RANDOM_TAG} pipeline_1
+      env:
+        GH_REF: ${{ steps.set_params.outputs.sha }}
+        GH_BRANCH: ${{ github.head_ref }}
+        CUSTOM_RUN_FILE: .github/workflows/Local_dev_custom_runs.txt
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+    - name: |-
         Notifications tests (local run only)
       run: |-
         set -e
