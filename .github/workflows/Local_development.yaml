@@ -305,6 +305,68 @@ jobs:
             aif pipeline run --platform Local --all-pipelines --config-module pyrogai_relval_local.config
         fi
 
+    - name: |-
+        Notifications tests (local run only)
+      run: |-
+        set -e
+        source .venv/bin/activate
+        aif pipeline run --pipelines pipeline_2b --scope pl_baby-care
+        NOTIFY_FILE=/tmp/textfile_notification/TextFileNotify.txt
+        echo "checking if notification file `$NOTIFY_FILE` created when pipeline SUCCEDED"
+        if [ ! -e "$NOTIFY_FILE" ]; then
+            echo "Error: notification text file does not exist"
+            exit 1
+        fi
+        echo "check if there aren't any critical logs"
+        if grep -q "root - CRITICAL" "$NOTIFY_FILE"; then
+            echo "Found: 'root - CRITICAL', pipeline should not fail!"
+            exit 1
+        fi
+
+        TURNED_OFF_NOTIFY_FILE=/tmp/textfile_notification/TextFileNotifyTurnedOff.txt
+        echo "checking if `$TURNED_OFF_NOTIFY_FILE` does not exist"
+        if [ -e "$TURNED_OFF_NOTIFY_FILE" ]; then
+            echo "Error: notification text file should not exist"
+            exit 1
+        fi
+
+        TURNED_ON_NOTIFY_FILE=/tmp/textfile_notification/TextFileNotifyTurnedOn.txt
+        echo "checking if `$TURNED_ON_NOTIFY_FILE` created"
+        if [ ! -e "$TURNED_ON_NOTIFY_FILE" ]; then
+            echo "Error: notification text file should exist"
+            exit 1
+        fi
+
+        echo "removing $TURNED_ON_NOTIFY_FILE"
+        rm $TURNED_ON_NOTIFY_FILE
+        echo "removing $NOTIFY_FILE"
+        rm $NOTIFY_FILE
+
+        aif pipeline run --pipelines pipeline_2b -p raise_exception=true --scope pl_baby-care     -p deprecated_custom_notifications_func=true -p deprecated_custom_notification_return_val=false || true
+
+        echo "checking if notification file `$NOTIFY_FILE` created when pipeline FAILED and has critical logs"
+        if ! grep -q "root - CRITICAL" "$NOTIFY_FILE"; then
+            echo "Not Found: root - CRITICAL"
+            exit 1
+        fi
+
+        echo "checking if all custom notifications turned off"
+        if [ -e "$TURNED_ON_NOTIFY_FILE" ] || [ -e "$TURNED_OFF_NOTIFY_FILE" ]; then
+            echo "found one of: $TURNED_ON_NOTIFY_FILE, $TURNED_OFF_NOTIFY_FILE - they should not exist
+            exit 1
+        fi
+
+        aif pipeline run --pipelines pipeline_2b -p raise_exception=true --scope pl_baby-care     -p deprecated_custom_notifications_func=true -p deprecated_custom_notification_return_val=true || true
+
+        if [ ! -e "$TURNED_ON_NOTIFY_FILE" ] || [ ! -e "$TURNED_OFF_NOTIFY_FILE" ]; then
+            echo "not found one of: $TURNED_ON_NOTIFY_FILE, $TURNED_OFF_NOTIFY_FILE - they should exist
+            exit 1
+        fi
+      env:
+        GH_REF: ${{ steps.set_params.outputs.sha }}
+        GH_BRANCH: ${{ github.head_ref }}
+        CUSTOM_RUN_FILE: .github/workflows/Local_dev_custom_runs.txt
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
     - name: PLACEHOLDER_POST_PIPELINE_START
       run: |
         echo "If you need to update steps which happens after any pipeline runs, add your steps after this one"
