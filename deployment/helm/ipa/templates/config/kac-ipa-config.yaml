@@ -1,0 +1,35 @@
+{{- if eq (default .Values.ipa.enable_ipazero false) true }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}-kac-ipa-config
+  labels:
+    app: {{ .Chart.Name }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  kac-ipa-config.json: |
+    {
+    "backends": {
+        "local": {
+            "ipazero": {
+                "config_module": "{{ (split "." .Values.ipa.custom_endpoints_module)._0 }}.config",
+                "extra_pipeline_run_params": [
+                       "--environment",
+                       {{ if (eq "prod" .Release.Name)}}"prod"{{ else if (eq "stg" .Release.Name)}}"stg"{{ else }}"dev"{{ end }},
+                       "--runtime-provider",
+                       "{{ .Values.ipazero.ipazero_provider_name }}"
+                     ],
+                "include_published_pipelines": null,
+                "streaming_backends": {
+                  "default": {
+                    "connection_string": "{{ .Values.ipazero.streaming_backend }}"
+                  }
+                },
+                "run_in_kac_mode": true
+            }
+        }
+    },
+    "custom_endpoints_module": "{{ (split "." .Values.ipa.custom_endpoints_module)._0 }}.custom_ipa_endpoints"
+    }
+{{- end }}

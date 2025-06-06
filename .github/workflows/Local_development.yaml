@@ -1,0 +1,332 @@
+# Deployment worfklow of platform Local to development environment.
+on:
+  issue_comment:
+    types:
+    - created
+  pull_request:
+jobs:
+  local_pipeline_development:
+    name: Deploy to Development Environment
+
+    strategy:
+      matrix:
+        # Several Python versions can be specified: all tests will be rerun for every version
+        # Useful when migrating from one Python version to the next. Note that enabling Python is
+        # not required to run Continuous Winning (CW has its own Python environment in a Docker
+        # container): this is for running your own tests on your own code
+        python-version: ['3.10']
+        # Setting runner here repopulates its values to job runner and cache key
+        runs-on: [[ubuntu-24.04]]
+
+    # The correct place to set runner is `strategy.matrix.runs-on`
+    runs-on: ${{ matrix.runs-on }}
+
+    if: |
+      (github.event.issue.pull_request
+      && (github.event.issue.state == 'open')
+      && (github.event.comment.body == '/deploy Local'))
+      || (github.event.pull_request.draft == false
+      && github.event_name != 'issue_comment')
+    
+    steps:
+
+      # Do not remove: useful for debug purposes
+      - name: Dump event JSON and environment
+        run: cat "$GITHUB_EVENT_PATH"; env
+
+      # Do not remove: it fetches your code in the current dir
+      - name: Fetch code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: false
+          fetch-depth: 0
+
+      - name: Validate USER_GITHUB_TOKEN token
+        env:
+            USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        run: bash test/github_token_validation.sh
+
+      - name: Configure USER_GITHUB_TOKEN as default git token on github.com/procter-gamble only
+        env:
+            USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        run: |
+            set -e
+            git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=$USER_GITHUB_TOKEN; }; f"
+            echo '::warning::Using USER_GITHUB_TOKEN for git operations on github.com/procter-gamble'
+
+      - name: Get Pull Request sha
+        id: get_pull_request_sha
+        if: ${{ github.event_name == 'issue_comment' }}
+        uses: octokit/request-action@v2.x
+        with:
+          route: GET /repos/:repository/pulls/:issue_id
+          repository: ${{ github.repository }}
+          issue_id: ${{ github.event.issue.number }}
+          token: ${{ secrets.USER_GITHUB_TOKEN }}
+
+      - name: Set deployment parameters
+        id: set_params
+        env:
+          ENVNAME: pr${{ github.event_name == 'issue_comment' && github.event.issue.number || github.event.pull_request.number }}
+          SHA:  ${{ github.event_name == 'issue_comment' && fromJson(steps.get_pull_request_sha.outputs.data).head.sha || github.event.pull_request.head.sha }}
+        run: |
+          echo "envname=${ENVNAME}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      # Do not remove: it enables Continuous Winning
+      - name: Login to the GitHub Docker Registry for getting Continuous Winning
+        uses: azure/docker-login@v1
+        with:
+          login-server: ghcr.io
+          username: pgcw
+          password: ${{ secrets.USER_GITHUB_TOKEN }}
+
+      - name: Cancel All Outdated Workflows
+        if: |
+          startsWith(github.ref, 'refs/heads/') || startsWith(github.event_name, 'pull_request')
+        uses: ./cw
+        with:
+          check: cancel-uncompleted-workflows
+          args: '--token ${{ secrets.USER_GITHUB_TOKEN }} --workflows Local_development.yaml --preserve-run most-recent'
+
+      - name: Define ANSI colors for nice console prints
+        run: |
+          echo "BLACK=\033[0;30m" >> "$GITHUB_ENV"
+          echo "RED=\033[0;31m" >> "$GITHUB_ENV"
+          echo "GREEN=\033[0;32m" >> "$GITHUB_ENV"
+          echo "YELLOW=\033[0;33m" >> "$GITHUB_ENV"
+
+
+      - name: Check if any pipeline in the repository
+        run: |
+          if [ -n "$(find src/{{cookiecutter._project_main_python_module}}/config -name 'pipeline_*' -print -quit)" ]; then
+            echo "Pipeline found."
+          else
+              MSG="No pipeline found in src/{{cookiecutter._project_main_python_module}}/config."
+              MSG="${MSG} To download template pipeline use PyrogAI command:"
+              echo "::error::${MSG}"
+              echo -e "${GREEN}aif pipeline from-template --pipe-name ml_iris --config-module {{cookiecutter._project_main_python_module}}.config"
+          fi
+      - name: PLACEHOLDER_PRE_INSTALL_START
+        run: |
+          echo "If you need to update steps which happens before any installs, add your steps after this one"
+
+      - name: Add custom requirements.txt files to be installed in addition to the standard ones
+        run: |
+          # Set it to something like PYROGAI_EXTRA_REQUIREMENTS='requirements-this.txt requirements-that.txt'
+          # Keep in mind that requirements.txt and requirements-devel.txt are already installed by default
+          echo "PYROGAI_EXTRA_REQUIREMENTS=" >> "$GITHUB_ENV"
+
+      - name: PLACEHOLDER_PRE_INSTALL_END
+        run: |
+          echo "If you need to update steps which happens before any installs, add your steps before this one"
+
+      # Enable Python
+      - name: Enable Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v3.1.2
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The actions/setup-python action automatically deprecates an old patch version of Python as
+      # soon as a new one is released. So, 3.7.6 gets deprecated as soon as 3.7.7 is out. We can
+      # only specify major.minor in the setup, but we need to know the full version for the cache
+      - name: Retrieve exact Python minor version
+        id: get-exact-py-ver
+        run: echo "python-version=$(python -V | grep -oE '([0-9]+\.){2}[0-9]+' | head -n1)" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare key for cache
+        id: cache-key
+        shell: python
+        env:
+          RUNS_ON: ${{ toJson(matrix.runs-on) }}
+          PYTHON_VERSION: ${{ steps.get-exact-py-ver.outputs.python-version }}
+          FILES_HASH: ${{ hashFiles('requirements*.txt', 'pyproject.toml') }}
+        run: |
+          import os
+          import json
+          runs_on = json.loads(os.environ['RUNS_ON'])
+          runs_on = '-'.join(runs_on)
+          version = os.environ['PYTHON_VERSION']
+          files_hash = os.environ['FILES_HASH']
+          cache_key = f'pg-cw-venv-{runs_on}-{version}-{files_hash}'
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as file:
+              file.write(f'key={cache_key}\n')
+
+      - name: Restore venv from cache for Python ${{ steps.get-exact-py-ver.outputs.python-version }}
+        uses: actions/cache/restore@v3
+        id: cache-venv
+        with:
+          path: .venv
+          key: ${{ steps.cache-key.outputs.key }}
+
+      - name: Create venv
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        run: python -m venv .venv
+
+      - name: Add Robust uv pip - retry some times before giving up
+        run: |
+          ROBUST_PIP_DIR=$(mktemp -d)
+          cat > $ROBUST_PIP_DIR/robust_pip <<\EOF
+          #!/bin/bash -e
+          for ((I=1; I<=3; I++)); do
+            ERR=0
+            echo "Invoking uv pip $* - attempt #${I}"
+            uv pip "$@" && break || ERR=$?
+          done
+          exit $ERR
+          EOF
+          chmod 0777 $ROBUST_PIP_DIR/robust_pip
+          echo $ROBUST_PIP_DIR >> $GITHUB_PATH
+
+      - name: Install uv by pip
+        run: |
+          set -e
+          pip install -U uv
+
+      - name: Install extra setuptools and wheel dependencies required by the installation process
+        run: |
+          set -e
+          robust_pip install setuptools wheel==0.45.1
+
+      # Install the Python dependencies only
+      - name: Install Python Dependencies
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          source .venv/bin/activate
+          for REQ in requirements.txt requirements-devel.txt $PYROGAI_EXTRA_REQUIREMENTS; do
+              ERR=0
+              echo "::group::Installing $REQ using robust_pip"
+              robust_pip install -r "$REQ" || ERR=$?
+              echo "::endgroup::"
+              if [[ $ERR != 0 ]]; then
+                  echo "::error::Failed pip installation of $REQ - exitcode was $ERR"
+                  false  # abort installation
+              fi
+          done
+
+      - name: List all installed packages
+        run: |
+          set -e
+          source .venv/bin/activate
+          robust_pip freeze
+
+      - name: Save venv to Python dependencies to cache
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v3
+        id: cache-save
+        with:
+          path: .venv
+          key: ${{ steps.cache-venv.outputs.cache-primary-key }}
+
+      # Now install the Python package itself
+      - name: Install This Python Package
+        run: |
+          set -e
+          source .venv/bin/activate
+          robust_pip install --no-deps -e .
+
+      # Install graphviz for profiling testing
+      - name: Install graphviz
+        run: |
+          sudo apt-get install -y graphviz
+
+
+      - name: PLACEHOLDER_PRE_PIPELINE_START
+        run: |
+          echo "If you need to update steps which happens before any pipeline runs, add your steps after this one"
+
+      - name: PLACEHOLDER_PRE_PIPELINE_END
+        run: |
+          echo "If you need to update steps which happens before any pipeline runs, add your steps before this one"
+
+
+      - name: Run pyrogai config scope validation commands
+        id: scope-validation-commands
+        env:
+          GH_REF: ${{ steps.set_params.outputs.sha }}
+          GH_BRANCH: ${{ github.head_ref }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          source .venv/bin/activate
+          set -x
+          # run config scope validation
+          echo -e "${GREEN}Running commands to validate user configuration scopes"
+          scope_validate=$( aif config prvalidate --config-module pyrogai_relval_local.config | jq -r "
+          \"|Scope name|Platform|Environment|Status|\n|------------|----------|-------------|--------|\n\" +
+          (to_entries | map(
+              .key as \$scope |
+              .value | to_entries | map(
+                  .key as \$platform |
+                  .value | to_entries | map(
+                        \"|[\(\$scope)](https://github.com/${GH_REPO}/blob/${GH_REF}/\(.value.conf_file))|[\(\$platform)](https://github.com/${GH_REPO}/blob/${GH_REF}/\(.value.override_file))|[\(.key)](https://github.com/${GH_REPO}/blob/${GH_REF}/\(.value.override_file))|\(.value.status)|\"
+                  )
+              ) | flatten
+          ) | flatten | join(\"\n\"))
+          ")
+          echo "scope_validate<<EOF"$'\n'"$scope_validate"$'\n'EOF >> $GITHUB_OUTPUT
+        continue-on-error: true
+
+      - name: Post comment about config scope validation
+        if: |
+          startsWith(github.event_name, 'pull_request')
+        uses: ./cw
+        env:
+          scope_validation_status: ${{ steps.scope-validation-commands.outputs.scope_validate }}
+        with:
+          check: post-comment
+          args: |
+            --token ${{ secrets.GITHUB_TOKEN }} --tag scope-validation --body-env scope_validation_status
+        continue-on-error: true
+
+      - name: Run pyrogai commands
+        id: run_pyrogai_commands
+        env:
+          GH_REF: ${{ steps.set_params.outputs.sha }}
+          GH_BRANCH: ${{ github.head_ref }}
+          CUSTOM_RUN_FILE: .github/workflows/Local_dev_custom_runs.txt
+          USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        run: |
+          source .venv/bin/activate
+          set -x
+          # search for non-commented,non empty lines containing aif commands, count lines
+          # when no file is found, 0 lines are returned.
+          # can run commands only when count is gt 0
+
+          aif_commands=`grep -v -e '^[[:space:]]*$' -e '^#' ${CUSTOM_RUN_FILE} |grep -e "^aif" |wc -l || echo 0`
+          if [[ $aif_commands -ne 0 ]]; then
+              echo -e "${GREEN}Running commands from ${CUSTOM_RUN_FILE} instead of running --all-pipelines"
+              echo -e "${YELLOW}If you wish to run --all-pipelines instead, comment out commands within that file."
+              set -x
+              source ${CUSTOM_RUN_FILE}
+          else
+              echo -e "${GREEN}Running all pipelines, if you wish to execute custom commands, check details within ${CUSTOM_RUN_FILE} "
+              aif pipeline run --platform Local --all-pipelines --config-module pyrogai_relval_local.config
+          fi
+
+      - name: PLACEHOLDER_POST_PIPELINE_START
+        run: |
+          echo "If you need to update steps which happens after any pipeline runs, add your steps after this one"
+
+      - name: PLACEHOLDER_POST_PIPELINE_END
+        run: |
+          echo "If you need to update steps which happens after any pipeline runs, add your steps before this one"
+      - name: aif publish summary
+        if: env.is_provider_names_set
+        run: |
+            set +e
+            publish_status=()
+            IFS=$'\n' read -r -d '' -a publish_status <<< "${{ steps.run_pyrogai_commands.outputs.publish_status }}"
+            echo "Publishing pipeline for providers:"
+            is_failed=false
+            for result in "${publish_status[@]}"; do
+              echo $result
+              if echo "$result" | grep -q "❌"; then
+                is_failed=true
+              fi
+            done
+
+            if $is_failed == true; then
+              exit 1
+            fi

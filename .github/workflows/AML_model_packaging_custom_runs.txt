@@ -1,0 +1,3 @@
+# Place all aif model package commands which should be executed instead of default command
+# example: aif model package --provider 'AML Provider' --environment dev --model-config my_model_config --model-backend my_model_backend --config-module module.config -f custom_format_tag=123987
+# One command per line, lines starting with # are skipped, at least one line starting with aif, if there is no commands to execute, CICD will run the default command

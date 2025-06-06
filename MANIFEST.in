@@ -1,0 +1,5 @@
+include src/pyrogai_relval_local/config/*.yml
+include src/pyrogai_relval_local/config/*.yaml
+include src/pyrogai_relval_local/config/*.json
+include src/pyrogai_relval_local/config/*.j2
+include src/pyrogai_relval_local/config/*.txt

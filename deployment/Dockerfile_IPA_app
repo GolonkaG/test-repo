@@ -1,0 +1,35 @@
+ARG IPA_FULL_CACHE_IMAGE
+
+FROM ${IPA_FULL_CACHE_IMAGE}
+
+ENV VENVDIR=/virtualenvs/ipa
+ARG HOT_RELOAD_USER_REPO
+ARG HOT_RELOAD_USER_BRANCH
+ARG HOT_RELOAD_NEEDS_REPO_IN_DOCKER
+# Add produced wheel to the container for installation
+ADD dist/*.wh[l] /build/
+
+# Install package without dependencies (already installed in previous layer)
+RUN --mount=type=secret,id=GITHUB_TOKEN,uid=999 \
+    set -x \
+    && . ${VENVDIR}/bin/activate \
+    && if test "${HOT_RELOAD_NEEDS_REPO_IN_DOCKER}" = true; then \
+        git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=`cat /run/secrets/GITHUB_TOKEN`; }; f" \
+        && git clone -b "${HOT_RELOAD_USER_BRANCH}" --depth 1 ${HOT_RELOAD_USER_REPO} /ipa/repo \
+        && uv pip install -e /ipa/repo \
+        && git config --global --unset credential.https://github.com/procter-gamble/.helper \
+        && git config --global --add safe.directory /ipa/repo ; \
+    else \
+        uv pip install --no-deps /build/*.whl ; \
+    fi
+
+# Prepare entrypoint script
+RUN cat > /ipa/ipa-entrypoint.sh <<\EoF
+#!/bin/bash -e
+source ${VENVDIR}/bin/activate
+exec ipa "$@"
+EoF
+RUN chmod 0777 /ipa/ipa-entrypoint.sh
+
+ENTRYPOINT ["/ipa/ipa-entrypoint.sh"]
+CMD ["run", "--host", "0.0.0.0"]

@@ -1,0 +1,275 @@
+name: ML Model Packaging
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_config:
+        description: 'Model configuration name'
+        required: true
+      model_backend:
+        description: 'Model backend name.'
+        required: true
+      runtime:
+        description: 'Runtime to run the model packaging.'
+        required: true
+      environment:
+        description: 'Environment to run the model packaging.'
+        required: true
+        default: 'dev'
+      version:
+        description: 'Version of the model to package.'
+        required: false
+      optional_user_input:
+        description: 'Optional user input.'
+        required: false
+
+jobs:
+  model-package:
+    name: Package ML models
+    strategy:
+      matrix:
+        # Several Python versions can be specified: all tests will be rerun for every version
+        # Useful when migrating from one Python version to the next. Note that enabling Python is
+        # not required to run Continuous Winning (CW has its own Python environment in a Docker
+        # container): this is for running your own tests on your own code
+        python-version: ['3.10']
+        runs-on: [[self-hosted, linux, x64, az-org-da-prod]]
+
+    
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+    # Useful for debugging purposes and may be expanded to include input validation
+    - name: Print user input
+      run: |
+        echo "Model configuration: ${{ github.event.inputs.model_config }}"
+        echo "Model backend: ${{ github.event.inputs.model_backend }}"
+        echo "Runtime: ${{ github.event.inputs.runtime }}"
+        echo "Environment: ${{ github.event.inputs.environment }}"
+        echo "Version: ${{ github.event.inputs.version }}"
+        echo "Optional user input: ${{ github.event.inputs.optional_user_input }}"
+
+    # Do not remove: useful for debug purposes
+    - name: Dump event JSON and environment
+      run: cat "$GITHUB_EVENT_PATH"; env
+    
+    # Do not remove: it fetches your code in the current dir
+    - name: Fetch code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        submodules: false
+        fetch-depth: 0
+    
+    - name: Validate USER_GITHUB_TOKEN token
+      env:
+          USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: bash test/github_token_validation.sh
+    
+    - name: Configure USER_GITHUB_TOKEN as default git token on github.com/procter-gamble only
+      env:
+          USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: |
+          set -e
+          git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=$USER_GITHUB_TOKEN; }; f"
+          echo '::warning::Using USER_GITHUB_TOKEN for git operations on github.com/procter-gamble'
+
+    # Do not remove: it enables Continuous Winning
+    - name: Login to the GitHub Docker Registry for getting Continuous Winning
+      uses: azure/docker-login@v1
+      with:
+        login-server: ghcr.io
+        username: pgcw
+        password: ${{ secrets.USER_GITHUB_TOKEN }}
+
+    - name: Check if AML_APP_SP_ID_PROD, AML_APP_SP_SECRET_PROD, USER_GITHUB_TOKEN and GITHUB_TOKEN are available
+      env:
+        AML_APP_SP_ID_PROD: ${{ secrets.AML_APP_SP_ID_PROD }}
+        AML_APP_SP_SECRET_PROD: ${{ secrets.AML_APP_SP_SECRET_PROD }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: |
+        secrets=("AML_APP_SP_ID_PROD $AML_APP_SP_ID_PROD" "AML_APP_SP_SECRET_PROD $AML_APP_SP_SECRET_PROD" "GITHUB_TOKEN $GITHUB_TOKEN")
+        missing_secrets=()
+        for secret in "${secrets[@]}"
+        do
+            set -- $secret
+            if [[ ! $2 ]]; then
+                missing_secrets+=($1)
+            fi
+        done
+        if [[ $missing_secrets ]]; then
+            echo "::error::Missing secrets: [${missing_secrets[*]}]. Please set these required secrets."
+            exit 1
+        fi
+        if [[ ! $USER_GITHUB_TOKEN ]]; then
+            MSG='Secret `USER_GITHUB_TOKEN` was not found.'
+            MSG="${MSG} It should be an User Secret with scopes \`repo:*\`, \`workflow\` and"
+            MSG="${MSG} \`write:packages\`, and \`Enable SSO\` should be done too."
+            MSG="${MSG} Go here - https://github.com/settings/tokens - to create a Personal Access Token."
+            MSG="${MSG} Save it here - https://github.com/procter-gamble/de-cf-pyrogai-relval-local/settings/secrets/actions - as an USER_GITHUB_TOKEN secret."
+            MSG="${MSG} Then go here - https://portal.azure.com - to populate KeyVault Manager with Github Token. Save it as a gh-token."
+            echo "::error::${MSG}"
+            exit 1
+        fi
+
+    - name: PLACEHOLDER_PRE_INSTALL_START
+      run: |
+        echo "If you need to update steps which happens before any installs, add your steps after this one"
+
+
+    - name: PLACEHOLDER_PRE_INSTALL_END
+      run: |
+        echo "If you need to update steps which happens before any installs, add your steps before this one"
+    - name: Install Azure CLI
+      run: |
+        curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+
+    - name: Check if Azure CLI is installed
+      run: |
+        az --version || echo "Azure CLI is not installed."
+
+    - name: Enable Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v3.1.2
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    # The actions/setup-python action automatically deprecates an old patch version of Python as
+    # soon as a new one is released. So, 3.7.6 gets deprecated as soon as 3.7.7 is out. We can
+    # only specify major.minor in the setup, but we need to know the full version for the cache
+    - name: Retrieve exact Python minor version
+      id: get-exact-py-ver
+      run: echo "python-version=$(python -V | grep -oE '([0-9]+\.){2}[0-9]+' | head -n1)" >> "$GITHUB_OUTPUT"
+    
+    - name: Restore venv from cache for Python ${{ steps.get-exact-py-ver.outputs.python-version }}
+      uses: actions/cache/restore@v3
+      id: cache-venv
+      with:
+        path: .venv
+        key: pg-cw-venv-${{ runner.environment }}-${{ runner.arch }}-${{ runner.os }}-py${{ steps.get-exact-py-ver.outputs.python-version }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}
+
+    - name: Create venv
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      run: python -m venv .venv
+    
+    - name: Add Robust uv pip - retry some times before giving up
+      run: |
+        ROBUST_PIP_DIR=$(mktemp -d)
+        cat > $ROBUST_PIP_DIR/robust_pip <<\EOF
+        #!/bin/bash -e
+        for ((I=1; I<=3; I++)); do
+          ERR=0
+          echo "Invoking uv pip $* - attempt #${I}"
+          uv pip "$@" && break || ERR=$?
+        done
+        exit $ERR
+        EOF
+        chmod 0777 $ROBUST_PIP_DIR/robust_pip
+        echo $ROBUST_PIP_DIR >> $GITHUB_PATH
+
+    - name: Install uv by pip
+      run: |
+        set -e
+        pip install -U uv setuptools
+    
+    # Install the Python dependencies only
+    - name: Install Python Dependencies
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip install -U pip
+        for REQ in requirements.txt requirements-devel.txt $PYROGAI_EXTRA_REQUIREMENTS; do
+            ERR=0
+            echo "::group::Installing $REQ using robust_pip"
+            robust_pip install -r "$REQ" || ERR=$?
+            echo "::endgroup::"
+            if [[ $ERR != 0 ]]; then
+                echo "::error::Failed pip installation of $REQ - exitcode was $ERR"
+                false  # abort installation
+            fi
+        done
+
+    - name: List all installed packages
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip freeze
+
+    - name: Save venv to Python dependencies to cache
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v3
+      id: cache-save
+      with:
+        path: .venv
+        key: ${{ steps.cache-venv.outputs.cache-primary-key }}
+
+    # Now install the Python package itself
+    - name: Install This Python Package
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip install -U pip
+        robust_pip install --no-deps -e .
+
+    - name: Define ANSI colors for nice console prints
+      run: |
+        echo "BLACK=\033[0;30m" >> "$GITHUB_ENV"
+        echo "RED=\033[0;31m" >> "$GITHUB_ENV"
+        echo "GREEN=\033[0;32m" >> "$GITHUB_ENV"
+        echo "YELLOW=\033[0;33m" >> "$GITHUB_ENV"
+
+    - name: Install CLI packages for model backend file preparation
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gettext
+
+    - name: Set up GitHub environment variables
+      run: |
+        echo "GITHUB_RUN_ID=${{ github.run_id }}" >> "$GITHUB_ENV"
+        echo "USER_INPUT=${{ github.event.inputs.user_input }}" >> "$GITHUB_ENV"
+
+    - name: PLACEHOLDER_PRE_PIPELINE_START
+      run: |
+        echo "If you need to update steps which happens before any packaging runs, add your steps after this one"
+
+    - name: PLACEHOLDER_PRE_PIPELINE_END
+      run: |
+        echo "If you need to update steps which happens before any packaging runs, add your steps before this one"
+    
+    - name: Run PyrogAI AIF Model Packaging
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        AZURE_TENANT_ID: "3596192b-fdf5-4e2c-a6fa-acb706c963d8"
+        AZURE_CLIENT_ID: ${{ secrets.AML_APP_SP_ID_PROD }}
+        AZURE_CLIENT_SECRET: ${{ secrets.AML_APP_SP_SECRET_PROD }}
+        CUSTOM_RUN_FILE: .github/workflows/AML_model_packaging_custom_runs.txt
+        MODEL_CONFIG: ${{ github.event.inputs.model_config }}
+        MODEL_BACKEND: ${{ github.event.inputs.model_backend }}
+        RUNTIME: ${{ github.event.inputs.runtime }}
+        VERSION: ${{ github.event.inputs.version }}
+        OPTIONAL_USER_INPUT: ${{ github.event.inputs.optional_user_input }}
+        ENVIRONMENT: ${{ github.event.inputs.environment }}
+      run: |
+        source .venv/bin/activate
+        set -x
+        # search for non-commented,non empty lines containing aif commands, count lines
+        # when no file is found, 0 lines are returned.
+        # can run commands only when count is gt 0
+        aif_commands=`grep -v -e '^[[:space:]]*$' -e '^#' ${CUSTOM_RUN_FILE} |grep -e "^aif" |wc -l || echo 0`
+        if [[ $aif_commands -ne 0 ]]; then
+            echo -e "${GREEN}Running commands from ${CUSTOM_RUN_FILE}"
+            echo -e "${YELLOW}If you wish to run default instead, comment out commands within that file."
+            source ${CUSTOM_RUN_FILE}
+        else
+            echo -e "${GREEN}Running default packaging command"
+            aif model package --environment ${ENVIRONMENT} --model-runtime ${RUNTIME} --model-config ${MODEL_CONFIG} --model-backend ${MODEL_BACKEND} --config-module pyrogai_relval_local.config -f USER_INPUT=$OPTIONAL_USER_INPUT -f VERSION=$VERSION
+        fi
+
+    - name: PLACEHOLDER_POST_PIPELINE_START
+      run: |
+        echo "If you need to update steps which happens after any packaging runs, add your steps after this one"
+
+    - name: PLACEHOLDER_POST_PIPELINE_END
+      run: |
+        echo "If you need to update steps which happens after any packaging runs, add your steps before this one"

@@ -1,0 +1,102 @@
+{{- if eq (default .Values.ipa.enable_ipazero false) true }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $.Chart.Name }}-queue-manager
+  labels:
+    app: {{ $.Chart.Name }}
+    component: "queue-manager"
+    release: {{ $.Release.Name }}
+    heritage: {{ $.Release.Service }}
+spec:
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: {{ $.Chart.Name }}-queue-manager
+      component: "queue-manager"
+      release: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Chart.Name }}-queue-manager
+        component: "queue-manager"
+        release: {{ $.Release.Name }}
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: {{ $.Values.ipa.service_account }}
+      imagePullSecrets:
+          - name: regcred
+      containers:
+      - name: queue-manager
+        args:
+        - |
+            {{ $.Values.istio.wait_for_istio }}
+            {{ $.Values.ipazero.venv_activate_cmd }}
+            {{ $.Values.ipazero.queue_manager_pre_cmd }}
+            ipazero-queue-manager
+            EXITCODE=$?
+            {{ $.Values.istio.quit_istio }}
+            exit $EXITCODE
+        command:
+        - /bin/bash
+        - -c
+        image: "{{ $.Values.ipa.image_full }}"
+        envFrom:
+        - configMapRef:
+            name: {{ $.Release.Name }}-{{ $.Chart.Name }}-envvars
+        env:
+        # queue_size is to be formatted when creating the job
+        - name: IPAZERO_JOB_TEMPLATE_PATH
+          value: "{{ $.Values.ipazero.config_dir_templates }}/consumer-job-template-{queue_size}.yaml.j2"
+        - name: IPAZERO_LABEL_SELECTOR
+          value: "release = {{ $.Release.Name }}"
+        {{- range .Values.ipazero.queues }}
+        - name: IPAZERO_JOB_TIMEOUT_{{ upper .name }}
+          value: "{{ .job_timeout_s }}"
+        - name: IPAZERO_STALE_RUN_TIMEOUT_S_{{ upper .name }}
+          value: "{{ .stale_run_timeout_s }}"
+        - name: IPAZERO_MIN_CONSUMERS_COUNT_{{ upper .name }}
+          value: "{{ .min_consumers_count }}"
+        - name: IPAZERO_MAX_CONSUMERS_COUNT_{{ upper .name }}
+          value: "{{ .max_consumers_count }}"
+        {{- end }}
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 999
+        resources:
+          requests:
+            memory: "250Mi"
+            cpu: "250m"
+        volumeMounts:
+          - name: k8s-jinja-templates
+            mountPath: /etc/k8s_jinja_templates
+          - name: istio-scripts
+            mountPath: /etc/istio_scripts
+          - mountPath: /tmp
+            name: tmp-folder
+          - name: consumer-scripts
+            mountPath: /ipa/scripts
+
+      volumes:
+        - name: k8s-jinja-templates
+          configMap:
+            name: {{ $.Release.Name }}-{{ $.Chart.Name }}-k8s-jinja-templates
+            defaultMode: 0755
+        - name: istio-scripts
+          configMap:
+            name: {{ $.Release.Name }}-{{ $.Chart.Name }}-istio-scripts
+            defaultMode: 0755
+
+        - name: tmp-folder
+          emptyDir: {}
+        - name: consumer-scripts
+          configMap:
+            name: {{ $.Release.Name }}-{{ $.Chart.Name }}-consumer-scripts
+            defaultMode: 0755
+
+{{ end }}

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}-consumer-scripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Chart.Name }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  run_cmd.sh: |
+    #!/bin/bash
+    set -xe
+    if [ -d "/ipa/repo/.git" ]; then
+      pushd /ipa/repo
+      set +x
+      git config credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=`cat /var/run/secrets/ipa-gh-token-secret/secret`; }; f"
+      set -x
+      git config user.email "pgcw@pg.com"
+      git config user.name "pgcw"
+      git reset --hard $(git rev-parse --abbrev-ref --symbolic-full-name @{u})
+      git pull --force
+      git config --unset credential.https://github.com/procter-gamble/.helper
+      popd
+    fi
+    exec "$@"

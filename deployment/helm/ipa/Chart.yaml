@@ -1,0 +1,4 @@
+apiVersion: v2
+name: ipa
+version: 0.0.0
+home: https://github.com/procter-gamble/de-cf-pyrogai

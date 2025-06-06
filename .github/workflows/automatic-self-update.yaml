@@ -1,0 +1,224 @@
+# Automatic self update for PyrogAI package
+#
+# What the workflow does:
+# - It runs the self update command to update the PyrogAI version to the target version
+# - It creates a Pull Request with the changes
+#
+# All user workflows in the Pull Request will be executed with the new PyrogAI version, and the user will be able to
+# assess whether the upgrade works for them or not.
+name: Test self update to a new PyrogAI version
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_pyrogai_version:
+        description: 'Target PyrogAI vesion'
+        required: true
+        type: string
+      target_branch:
+        description: 'Target branch for final PR'
+        default: main
+        required: true
+        type: string
+      python_version:
+        description: 'Python version to use for auxiliary scripts'
+        required: false
+        default: ''
+
+jobs:
+  check_self_update:
+    name: Test project against PyrogAI self update
+
+    runs-on: 'ubuntu-24.04'
+
+    steps:
+    # Do not remove: useful for debug purposes
+    - name: Dump event JSON and environment
+      run: cat "$GITHUB_EVENT_PATH"; env
+
+    - name: Dump GitHub context
+      env:
+        GITHUB_CONTEXT: ${{ toJson(github) }}
+      run: |
+        echo "$GITHUB_CONTEXT"
+
+    # Do not remove: it fetches your code in the current dir
+    - name: Fetch code
+      uses: actions/checkout@v4
+
+    - name: Validate USER_GITHUB_TOKEN token
+      env:
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: bash test/github_token_validation.sh
+
+    - name: Configure USER_GITHUB_TOKEN as default git token on github.com/procter-gamble only
+      env:
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: |
+        set -e
+        git config --global credential.https://github.com/procter-gamble/.helper "! f() { echo username=pgcw; echo password=$USER_GITHUB_TOKEN; }; f"
+        echo '::warning::Using USER_GITHUB_TOKEN for git operations on github.com/procter-gamble'
+
+    - name: Add custom requirements.txt files to be installed in addition to the standard ones
+      run: |
+        # Set it to something like PYROGAI_EXTRA_REQUIREMENTS='requirements-this.txt requirements-that.txt'
+        # Keep in mind that requirements.txt and requirements-devel.txt are already installed by default
+        echo "PYROGAI_EXTRA_REQUIREMENTS=" >> "$GITHUB_ENV"
+
+    - name: Set up Python version
+      id: setup-python
+      run: |
+        if [ -z "${{ github.event.inputs.python_version }}" ]; then
+          echo "Attempting to autodetect Python version from cw.yml..."
+          PYTHON_VERSION=$(echo $(yq '.jobs.checks.strategy.matrix."python-version"' '.github/workflows/cw.yml') | tr -d '[],"')
+          PYTHON_VERSION="${PYTHON_VERSION//\'/}"  # Remove single quotes
+          PYTHON_VERSION="${PYTHON_VERSION//\"/}"  # Remove double quotes
+          if [ -z "$PYTHON_VERSION" ] || [ $(echo "$PYTHON_VERSION" | wc -w) -ne 1 ]; then
+            echo "::error::Could not detect a single Python version in cw.yml. Please specify a Python version using the 'python_version' worfklow input parameter."
+            exit 1
+          fi
+          echo "Detected Python version: $PYTHON_VERSION"
+        else
+          PYTHON_VERSION=${{ github.event.inputs.python_version }}
+        fi
+
+        echo "Using Python version: $PYTHON_VERSION"
+        echo "PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
+
+    - name: Enable Python ${{ env.PYTHON_VERSION }}
+      uses: actions/setup-python@v3.1.2
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+      # The actions/setup-python action automatically deprecates an old patch version of Python as
+      # soon as a new one is released. So, 3.7.6 gets deprecated as soon as 3.7.7 is out. We can
+      # only specify major.minor in the setup, but we need to know the full version for the cache
+    - name: Retrieve exact Python minor version
+      id: get-exact-py-ver
+      run: echo "python-version=$(python -V | grep -oE '([0-9]+\.){2}[0-9]+' | head -n1)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore venv from cache for Python ${{ steps.get-exact-py-ver.outputs.python-version }}
+      uses: actions/cache/restore@v3
+      id: cache-venv
+      with:
+        path: .venv
+        key: pg-cw-venv-${{ runner.environment }}-${{ runner.arch }}-${{ runner.os }}-py${{ steps.get-exact-py-ver.outputs.python-version }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}
+
+    - name: Create venv
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      run: python -m venv .venv
+
+    - name: Add Robust pip - retry some times before failing
+      run: |
+        ROBUST_PIP_DIR=$(mktemp -d)
+        cat > $ROBUST_PIP_DIR/robust_pip <<\EOF
+        #!/bin/bash -e
+        for ((I=1; I<=3; I++)); do
+          ERR=0
+          echo "Invoking pip $* - attempt #${I}"
+          pip "$@" && break || ERR=$?
+        done
+        exit $ERR
+        EOF
+        chmod 0777 $ROBUST_PIP_DIR/robust_pip
+        echo $ROBUST_PIP_DIR >> $GITHUB_PATH
+
+    - name: Configure .netrc for GitHub access
+      run: |
+        echo "machine github.com login ${{ secrets.USER_GITHUB_TOKEN }} password x-oauth-basic" > ~/.netrc
+        echo "machine api.github.com login ${{ secrets.USER_GITHUB_TOKEN }} password x-oauth-basic" >> ~/.netrc
+
+    - name: Install Python Dependencies
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip install -U pip
+        for REQ in requirements.txt requirements-devel.txt $PYROGAI_EXTRA_REQUIREMENTS; do
+            ERR=0
+            echo "::group::Installing $REQ using robust_pip"
+            robust_pip install -r "$REQ" || ERR=$?
+            echo "::endgroup::"
+            if [[ $ERR != 0 ]]; then
+                echo "::error::Failed pip installation of $REQ - exitcode was $ERR"
+                false  # abort installation
+            fi
+        done
+
+    - name: List all installed packages
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip freeze
+
+    - name: Save venv to Python dependencies to cache
+      if: steps.cache-venv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v3
+      id: cache-save
+      with:
+        path: .venv
+        key: ${{ steps.cache-venv.outputs.cache-primary-key }}
+
+    # Now install the Python package itself
+    - name: Install This Python Package
+      run: |
+        set -e
+        source .venv/bin/activate
+        robust_pip install --no-deps -e .
+
+    - name: Run aif self update
+      id: self-update
+      env:
+        TARGET_PYROGAI_VERSION: ${{ github.event.inputs.target_pyrogai_version }}
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+      run: |
+        set -e
+        source .venv/bin/activate
+        #
+        # 1. We run self update
+        aif self update --version "$TARGET_PYROGAI_VERSION" --no-prompt
+        # 2. We install the new dependencies
+        robust_pip install -r requirements.txt
+        # 3. We run the cleanup via finalize
+        aif self update --finalize  --no-prompt
+        #
+        # Create a new branch for testing self update
+        PR_BRANCH_NAME="testselfupdate-$(git rev-parse HEAD)-$TARGET_PYROGAI_VERSION"
+        echo "PR_BRANCH_NAME=$PR_BRANCH_NAME" >> $GITHUB_ENV  # available to other steps in the workflow - hope it's unique :)
+        git checkout -b "$PR_BRANCH_NAME"
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add --all -v
+        # Here we check if there is anything to commit. We assume failures in `git commit` == nothing to commit
+        ERR=0
+        git commit -m "Test self update to PyrogAI $TARGET_PYROGAI_VERSION" || ERR=$?
+        if [[ $ERR != 0 ]]; then
+            echo "::error::Nothing to commit, we cannot open a PR for testing self update as there was no change."
+            exit 1
+        fi
+        git push --set-upstream origin "$PR_BRANCH_NAME"
+
+    - name: Create PR
+      env:
+        TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
+        GH_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
+        PR_TITLE: "Test self update to PyrogAI ${{ github.event.inputs.target_pyrogai_version }}"
+        PR_BODY: "PR for `aif self update --version ${{ github.event.inputs.target_pyrogai_version }}`"
+      run: |
+        set -e
+        gh pr create --title "$PR_TITLE" --body "$PR_BODY" --base "$TARGET_BRANCH"
+
+    - name: Save Steps Outcome
+      if: ${{ !cancelled() }}
+      env:
+        JOB_STATUS: ${{ job.status }}
+        TARGET_PYROGAI_VERSION: ${{ github.event.inputs.target_pyrogai_version }}
+      run: |
+        ORG_PYROGAI_VERSION=$(yq '.default_context."_mlops-pyrogai--_pyrogai_ver"' test/cookiecutter_vars.yaml)
+        echo '{"result": "'"$JOB_STATUS"'", "target_pyrogai_version": "'"$TARGET_PYROGAI_VERSION"'", "org_pyrogai_version": "'"$ORG_PYROGAI_VERSION"'"}' > steps_outcome.json
+
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: autoupdate-report-${{ github.event.inputs.target_pyrogai_version }}-${{ github.event.inputs.target_branch }}-${{ github.event.inputs.python_version }}
+        path: steps_outcome.json

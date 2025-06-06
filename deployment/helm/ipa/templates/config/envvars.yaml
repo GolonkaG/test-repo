@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}-envvars
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Chart.Name }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  # IPA-specific environment variables
+  {{- range $key, $value := .Values.envvars }}
+  {{ $key }}: {{ $value }}
+  {{- end }}
+  IPA_DEPLOYMENT_NAME : "{{ .Release.Name }}"
+  GIT_DEPLOY_REF: "{{ .Values.git.deploy_ref }}"
+  GH_REF: "{{ .Values.git.deploy_ref }}"
+  {{- if eq (default .Values.ipa.enable_ipazero false) true }}
+  # IpaZero-specific environment variables common for all deployments
+  IPAZERO_MANAGER_QUEUE_CHECKS_PERIOD_S: "3"
+  IPAZERO_NAMESPACE: "{{ .Release.Namespace }}"
+  IPAZERO_REDIS_SERV: "{{ .Release.Name }}-{{ .Chart.Name }}-redis"
+  IPAZERO_REDIS_PORT: "6379"
+  IPAZERO_LABEL_SELECTOR: "release = {{ .Release.Name }}"  # override!
+  IPAZERO_PARENT_JOB: ""
+  IPAZERO_JOB_TEMPLATE_PATH: ""
+  IPAZERO_SERVICE_TEMPLATE_PATH: "{{ .Values.ipazero.config_dir_templates }}/consumer-service-template.yaml.j2"
+  IPAZERO_CONSUMER_MAX_WAIT_S: "900"
+  IPAZERO_REDIS_LOG_ENTRY_MAX_LIFE_D: "30" # max value: 60 days
+  IPAZERO_SERVICE_NAME_TEMPLATE: "{{ .Release.Name }}-sapi-{{`{task_run_id}`}}"
+  ENV_NAME: "{{ .Release.Name }}"
+  IPAZERO_REDIS_LOG_LEVEL: "ERROR"
+  {{- end }}

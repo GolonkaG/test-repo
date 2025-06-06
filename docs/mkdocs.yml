@@ -1,0 +1,52 @@
+site_name: pyrogai_relval_local
+
+repo_name: procter-gamble/de-cf-pyrogai-relval-local
+repo_url: https://github.com/procter-gamble/de-cf-pyrogai-relval-local
+edit_uri: ""
+
+use_directory_urls: false
+
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+  logo: assets/pg.svg
+  palette:
+    scheme: custom
+    primary: light blue
+    accent: blue
+
+nav:
+    - 'Introduction': 'index.md'
+    - 'Modules':
+      - 'pyrogai_relval_local.helloworld': 'modules/pyrogai_relval_local.helloworld.md'
+      - 'pyrogai_relval_local.exe':
+        - 'Getting started': 'modules/pyrogai_relval_local.exe/getting_started.md'
+        - 'Source code': 'modules/pyrogai_relval_local.exe/source_code.md'
+
+markdown_extensions:
+- admonition
+- pymdownx.emoji
+- pymdownx.highlight
+- pymdownx.superfences
+- pymdownx.magiclink
+- pymdownx.tasklist
+- toc:
+    permalink: "¤"
+
+plugins:
+- search
+- mkdocstrings:
+    handlers:
+      python:
+        paths: [../src]
+        setup_commands:
+        - import sys
+        - from unittest.mock import MagicMock as mock
+        selection:
+          filters:
+          - "!^_"       # It excludes all private directories, modules, methods, and so on
+          - "!^tests$"  # It excludes all /tests directories
+          - "^__.*__$"  # It forces to generate documentation for all magic methods
+          - "!^mockups$" # Excludes classes inherited from two base classes, due to docs generation error
+- autorefs

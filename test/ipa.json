@@ -1,0 +1,19 @@
+{
+    "backends": {"local": {
+            "local": {
+                "config_module": "pyrogai_relval_local.config",
+                "extra_pipeline_run_params": [
+                    "--environment",
+                    "local",
+                    "--debug"
+                ],
+                "streaming_backends": {
+                    "default": {
+                        "connection_string": "localfs://streaming?config_module=pyrogai_relval_local.config"
+                    }
+                },
+                "include_published_pipelines": null
+            }
+        }},
+    "custom_endpoints_module": "pyrogai_relval_local.custom_ipa_endpoints"
+}

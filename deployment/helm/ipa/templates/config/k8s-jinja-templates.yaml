@@ -1,0 +1,147 @@
+{{- if eq (default .Values.ipa.enable_ipazero false) true }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}-k8s-jinja-templates
+  labels:
+    app: {{ .Chart.Name }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+
+  consumer-service-template.yaml.j2: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{`{{service_name}}`}}
+      namespace: {{ .Release.Namespace }}
+      labels:
+        app: {{ .Chart.Name }}
+        component: consumer
+        release: {{ .Release.Name }}
+        ipazero-task-name: "{{`{{task_run_id}}`}}"
+    spec:
+      type: ClusterIP
+      ports:
+      - port: {{`{{port}}`}}
+        protocol: TCP
+      selector:
+        release: {{ .Release.Name }}
+        job-name: "{{`{{job_name}}`}}"
+
+{{ range .Values.ipazero.queues }}
+{{ $jobName := printf "%s-%s-q%s-{{suffix}}" $.Release.Name $.Chart.Name .name }}
+  consumer-job-template-{{ .name }}.yaml.j2: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      annotations:
+        ipazero-kwargs:
+        ipazero-port:
+        ipazero-run-count:
+      name: {{ $jobName }}
+      namespace: {{ $.Release.Namespace }}
+      labels:
+        app: {{ $.Chart.Name }}
+        component: consumer
+        release: {{ $.Release.Name }}
+        heritage: {{ $.Release.Service }}
+        ipazero-task-name:
+        ipazero-job-name: {{ $jobName  }}
+        ipazero-queue: {{ .name }}
+    spec:
+      ttlSecondsAfterFinished: {{ $.Values.ipazero.ttl_after_finished_s }}  # delete job after completion
+      template:
+        metadata:
+          labels:
+            app: {{ $.Chart.Name }}
+            component: consumer
+            release: {{ $.Release.Name }}
+            heritage: {{ $.Release.Service }}
+            azure.workload.identity/use: "true"
+            ipazero-queue: {{ .name }}
+        spec:
+          serviceAccountName: {{ $.Values.ipa.service_account }}
+          imagePullSecrets:
+            - name: regcred
+          containers:
+          - name: consumer
+            image: "{{ $.Values.ipa.image_full }}"
+            imagePullPolicy: IfNotPresent
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              runAsNonRoot: true
+              runAsUser: 999
+            command:
+            - "/bin/bash"
+            - "-c"
+            args:
+            - |
+                {{ $.Values.istio.wait_for_istio }} && {{ $.Values.ipazero.venv_activate_cmd }} && ipazero-consumer
+                EXITCODE=$?
+                {{ $.Values.istio.quit_istio }}
+                exit $EXITCODE
+            envFrom:
+            - configMapRef:
+                name: {{ $.Release.Name }}-{{ $.Chart.Name }}-envvars
+            env:
+            - name: IPAZERO_QUEUE
+              value: {{ .name }}
+            - name: IPAZERO_PARENT_JOB
+              value: {{ $jobName }}
+            - name: IPAZERO_LABEL_SELECTOR
+              value: "release = {{ $.Release.Name }}, ipazero-queue = {{ .name }}"
+            - name: IPAZERO_JOB_TIMEOUT
+              value: "{{ .job_timeout_s }}"
+            - name: IPAZERO_PIPE_OUTPUT_MAX_SIZE
+              value: "{{ .pipe_output_max_size }}"
+            volumeMounts:
+              # Job needs the template to create the Service
+              - name: k8s-jinja-templates
+                mountPath: /etc/k8s_jinja_templates
+              - name: istio-scripts
+                mountPath: /etc/istio_scripts
+              - name: tmp-folder
+                mountPath: /tmp
+              {{- if hasPrefix "dev" $.Release.Name }}
+              - name: ipa-gh-token-secret-vol
+                mountPath: /var/run/secrets/ipa-gh-token-secret
+              {{- end }}
+              - name: consumer-scripts
+                mountPath: /ipa/scripts
+              - name: kac-ipa-config
+                mountPath: /ipa/configs
+            resources:
+              requests:
+                memory: "{{ .memory }}"
+                cpu: "{{ .cpu }}"
+          restartPolicy: Never
+          volumes:
+            - name: k8s-jinja-templates
+              configMap:
+                name: {{ $.Release.Name }}-{{ $.Chart.Name }}-k8s-jinja-templates
+                defaultMode: 0755
+            - name: istio-scripts
+              configMap:
+                name: {{ $.Release.Name }}-{{ $.Chart.Name }}-istio-scripts
+                defaultMode: 0755
+            - name: tmp-folder
+              emptyDir: {}
+            {{- if hasPrefix "dev" $.Release.Name }}
+            - name: ipa-gh-token-secret-vol
+              secret:
+                secretName: ipa-gh-token
+            {{- end }}
+            - name: consumer-scripts
+              configMap:
+                name: {{ $.Release.Name }}-{{ $.Chart.Name }}-consumer-scripts
+                defaultMode: 0755
+            - name: kac-ipa-config
+              configMap:
+                name: {{ $.Release.Name }}-{{ $.Chart.Name }}-kac-ipa-config
+                defaultMode: 0755
+
+      backoffLimit: 0
+{{ end }}{{- /* End of range over queues for Job templates */ -}}
+{{- end }}

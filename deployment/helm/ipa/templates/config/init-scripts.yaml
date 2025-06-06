@@ -1,0 +1,115 @@
+{{ if or (.Values.init.azure) (.Values.init.databricks)}}
+{{ else }}
+  {{ required ".Values.init.azure or .Values.init.databricks is required." .Values.empty }}
+{{ end -}}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}-init-scripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Chart.Name }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  get-config.py: |
+    import json
+    from pathlib import Path
+
+    params_dict = {"backends": {}}
+
+{{ if or (.Values.init.azure) (.Values.init.databricks) }}
+    params_dict["auth"] = {
+        "auth_type": "jwt",
+        "api_secret_key": Path("/var/run/secrets/ipa-shared-secret/secret").read_text(),
+    }
+{{ end }}
+{{ if (.Values.init.azure.aml_providers) }}
+    params_dict["backends"]["azureml2"] = {
+      {{ range .Values.init.azure.aml_providers }}
+      "{{ .provider_name }}": {
+        "tenant_id": "3596192b-fdf5-4e2c-a6fa-acb706c963d8",
+        "subscription_id": "{{ .subscription_id }}",
+        "resource_group": "{{ .resource_group }}",
+        "workspace": "{{ .workspace }}",
+        {{- if ($.Values.ipa.include_published_pipelines) }}
+        "include_published_pipelines": [
+          {{- range $item := $.Values.ipa.include_published_pipelines }}
+          "{{ $item }}",
+          {{- end }}
+        ],
+        {{- end }}
+      },
+      {{ end }}
+    }
+{{ end }}
+{{ if (.Values.init.databricks) }}
+    params_dict["backends"]["databricks"] = {
+        {{ range .Values.init.databricks.dbr_providers }}
+        "{{.provider_name}}": {
+            "tenant_id": "3596192b-fdf5-4e2c-a6fa-acb706c963d8",
+            "host": "{{ .host }}",
+            "consider_pipelines_with_no_version_tag": "false",
+            {{- if and (.subscription_id) (.resource_group) (.workspace)}}
+            "aml": {
+                "subscription_id": "{{ .subscription_id }}",
+                "resource_group": "{{ .resource_group }}",
+                "workspace_name": "{{ .workspace }}",
+                "tenant_id": "3596192b-fdf5-4e2c-a6fa-acb706c963d8",
+            },
+            {{- end }}
+            {{- if and (.sp_id) (.sp_pass) }}
+            "sp_id": "{{ .sp_id }}",
+            "sp_pass": "{{ .sp_pass }}",
+            {{- end }}
+            {{- if ($.Values.ipa.include_published_pipelines) }}
+            "include_published_pipelines": [
+                {{- range $item := $.Values.ipa.include_published_pipelines }}
+                "{{ $item }}",
+                {{- end }}
+            ],
+            {{- end }}
+        },
+       {{ end }}
+    }
+{{ end }}
+
+{{ if eq (default .Values.ipa.enable_ipazero false) true }}
+    params_dict["backends"]["ipazero"] = {
+        "ipazero": {
+            "config_module": "{{ (split "." .Values.ipa.custom_endpoints_module)._0 }}.config",
+            "extra_pipeline_run_params": [
+                       "--environment",
+                       {{ if (eq "prod" .Release.Name)}}"prod"{{ else if (eq "stg" .Release.Name)}}"stg"{{ else }}"dev"{{ end }},
+                       "--runtime-provider",
+                       "{{ .Values.ipazero.ipazero_provider_name }}",
+                     ],
+          "default_queue" : "{{ .Values.ipazero.default_queue }}",
+          "queues": {
+              {{ range .Values.ipazero.queues }}
+                "{{ .name }}" :
+                  { "pipelines_affinities_reqex": "{{ .pipelines_affinities_reqex }}",
+                    "job_timeout_s": "{{ .job_timeout_s }}"
+                  },
+              {{ end }}
+            },
+            "streaming_backends": {
+                "default": {
+                  "connection_string": "{{ .Values.ipazero.streaming_backend }}"
+                }
+            }
+        }
+    }
+
+{{ end }}
+{{ if (.Values.ipa.custom_endpoints_module) }}
+    params_dict["custom_endpoints_module"] = "{{ .Values.ipa.custom_endpoints_module }}"
+{{ end }}
+
+{{ if (.Values.ipa.fastapi_factory_callable) }}
+    params_dict["fastapi_factory_callable"] = "{{ .Values.ipa.fastapi_factory_callable }}"
+{{ end }}
+    
+    json.dump(params_dict, open("/vars/init_vars/config.json", "w"))
+

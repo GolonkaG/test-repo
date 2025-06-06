@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=61.0", "pip >= 23.1", "setuptools-scm>=6.4.2,<7",]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pg-de-cf-pyrogai-relval-local"
+authors = [
+    {name = "Berzano, Dario", email = "berzano.dc@pg.com"}
+]
+description = "PyrogAI test repo for Local provider"
+requires-python = "==3.10.*"
+keywords = [
+    "P&G", "Procter&Gamble", "D&A", "Data&Analytics",
+    "pyrogai_relval_local", "DS", "AIE"
+]
+license = {text = "Proprietary"}
+classifiers = [
+    "Programming Language :: Python :: 3.10"
+]
+dynamic = ["version", "dependencies", "optional-dependencies", "scripts"]
+
+[project.readme]
+file = "README.md"
+content-type = "text/markdown"
+
+[project.urls]
+homepage = "https://github.com/procter-gamble/de-cf-pyrogai-relval-local"
+
+[tool.setuptools]
+include-package-data = true
+package-dir = {"" = "src"}
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.dynamic.optional-dependencies]
+devel = {file = ["requirements-devel.txt"]}
+
+# automatically find packages
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools_scm]
+version_scheme = "release-branch-semver"
+
+[tool.black]
+line-length = 119
+safe = true
+skip-string-normalization = true
+target-version = ['py310']
+
+[tool.isort]
+multi_line_output = 3
+force_single_line = false
+group_by_package = true
+combine_as_imports = true
+line_length = 119
+include_trailing_comma = true
