@@ -268,6 +268,15 @@ jobs:
         echo "scope_validate<<EOF"$'\n'"$scope_validate"$'\n'EOF >> $GITHUB_OUTPUT
       continue-on-error: true
 
+    - name: |-
+        Set RANDOM_TAG
+      run: |-
+        echo "RANDOM_TAG=$(echo $RANDOM | md5sum | head -c 25)" >> $GITHUB_ENV
+      env:
+        GH_REF: ${{ steps.set_params.outputs.sha }}
+        GH_BRANCH: ${{ github.head_ref }}
+        CUSTOM_RUN_FILE: .github/workflows/Local_dev_custom_runs.txt
+        USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
     - name: Post comment about config scope validation
       if: |
         startsWith(github.event_name, 'pull_request')
