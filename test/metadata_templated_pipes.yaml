@@ -1,0 +1,10 @@
+pipeline_1:
+  op_pipeline_name: pipeline_1
+  op_pipeline_save_as: pipeline_1
+  op_pipeline_repo: https://github.com/procter-gamble/de-cf-pyrogai
+  op_pipeline_sha: b49feeea044dbba124079d3917865856baaa4d2e
+pipeline_2b:
+  op_pipeline_name: pipeline_2b
+  op_pipeline_save_as: pipeline_2b
+  op_pipeline_repo: https://github.com/procter-gamble/de-cf-pyrogai
+  op_pipeline_sha: b49feeea044dbba124079d3917865856baaa4d2e

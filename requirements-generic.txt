@@ -1,0 +1,4 @@
+# Requirements
+# Change the contet of this file to invalidate kfp/vertex base image cache: abc982
+# change cache 123
+dinosay # REASON: this is way of testing if IPA image uses all requirements files when building Docker, as this image is used in IPA0% pipeline_2b run to use this lib

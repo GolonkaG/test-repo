@@ -1,0 +1,203 @@
+{
+    "general__APPEND": {
+        "product_category": "Baby Care",
+        "value": 42,
+        "list_of_values": [
+            1,
+            2,
+            3,
+            4,
+            10,
+            20,
+            30
+        ]
+    },
+    "optimization": {
+        "pipe_1_xpress_step": {
+            "fall_back_to_community_license": true,
+            "license_secret_name": "license_xpress_1"
+        }
+    },
+    "great_expectations": {
+        "suites": {
+            "my_suite1.warning": {
+                "file": "data/sample_data_file.parquet",
+                "expectations": [
+                    {
+                        "expectation_type": "expect_column_to_exist",
+                        "kwargs": {
+                            "column": "Item Numberrr"
+                        }
+                    }
+                ]
+            },
+            "my_suite2.warning": {
+                "file": "data/sample_data_file.parquet",
+                "expectations": [
+                    {
+                        "expectation_type": "expect_column_to_exist",
+                        "kwargs": {
+                            "column": "Item Numberrr"
+                        }
+                    }
+                ]
+            },
+            "my_suite1.critical": {
+                "file": "data/sample_data_file.parquet",
+                "expectations": [
+                    {
+                        "expectation_type": "expect_column_to_exist",
+                        "kwargs": {
+                            "column": "Item Number"
+                        }
+                    },
+                    {
+                        "expectation_type": "expect_column_values_to_not_be_null",
+                        "kwargs": {
+                            "column": "Item Number"
+                        }
+                    }
+                ]
+            }
+        },
+        "steps": {
+            "pipe_1_dqstep": [
+                "my_suite1.warning",
+                "my_suite2.warning",
+                "my_suite1.critical"
+            ]
+        }
+    },
+    "notification_handlers": {
+        "email_notification_handler": {
+            "notification_type": "email",
+            "notify_on": [
+                "error",
+                "success"
+            ],
+            "template": "notification_email_template.html.j2",
+            "recipients": [
+                "user1@pg.com"
+            ],
+            "subject": "[PyrogAI-{{step.environment.value}}] [{{step.status.value|upper}}] Test pipelines for scope '{{step.scope}}'",
+            "smtp": {
+                "server_address": "smtp.office365.com",
+                "port": 587,
+                "start_tls": true,
+                "user": "aif.im@pg.com",
+                "password_secret_name": "SMTP-PASSWORD"
+            },
+            "dry_run": true
+        },
+        "snow_notification_handler": {
+            "notification_type": "snow",
+            "dry_run": true,
+            "template": "notification_snow.txt",
+            "notify_on": [
+                "error"
+            ],
+            "snow_url": {
+                "url_oauth2": "https://pgglobalenterpriseuat.service-now.com/oauth_token.do",
+                "url_incident": "https://pgglobalenterpriseuat.service-now.com/api/now/import/u_itsm_api_incident_v2"
+            },
+            "snow_ticket": {
+                "configuration_item": "AI Factory - Azure Machine Learning (Azure ML)",
+                "business_service": "D&A AI FACTORY PLATFORM SERVICES",
+                "service_offering": "D&A AI Eng",
+                "assignment_group": "P&G_D&A_AIF_PyrogAI_TEST",
+                "approval": "aif.im",
+                "caller_id": "aif.im",
+                "opened_for": "aif.im",
+                "impact": "3",
+                "urgency": "3",
+                "category": "Business Application & Databases",
+                "subcategory": "Business Applications",
+                "location": "ALL LOCATIONS",
+                "caused_by": "",
+                "contact_type": "Email",
+                "problem_type_batch_job": "Operations: Batch Job",
+                "short_description": "[PyrogAI-{{step.environment.value}}] [{{step.status.value|upper}}] Test pipelines for scope '{{step.scope}}'"
+            }
+        },
+        "custom_notification_handler": {
+            "notification_type": "custom",
+            "full_class_path": "aif.pyrogai.steps.notify:CustomNotify",
+            "notify_on": [
+                "error"
+            ],
+            "param1": "param1_value"
+        },
+        "textfile_notification_handler": {
+            "notification_type": "textfile",
+            "notify_on": [
+                "success",
+                "error"
+            ],
+            "template": "notification_email_template.html.j2",
+            "sender": "sample_admin@pg.com",
+            "recipients": [
+                "user1@pg.com"
+            ],
+            "subject": "test2",
+            "file_output_path": "/tmp/textfile_notification/TextFileNotify.txt",
+            "dry_run": false
+        },
+        "textfile_custom_handler_turned_off": {
+            "notification_type": "textfile",
+            "notify_on": [
+                "custom"
+            ],
+            "template": "notification_email_template.html.j2",
+            "sender": "sample_admin@pg.com",
+            "recipients": [
+                "user1@pg.com"
+            ],
+            "subject": "test3",
+            "file_output_path": "/tmp/textfile_notification/TextFileNotifyTurnedOff.txt",
+            "dry_run": false
+        },
+        "textfile_custom_handler_turned_on": {
+            "notification_type": "textfile",
+            "notify_on": [
+                "custom"
+            ],
+            "template": "notification_email_template.html.j2",
+            "sender": "sample_admin@pg.com",
+            "recipients": [
+                "user1@pg.com"
+            ],
+            "subject": "test4",
+            "file_output_path": "/tmp/textfile_notification/TextFileNotifyTurnedOn.txt",
+            "dry_run": false
+        }
+    },
+    "sweep": {
+        "sweep_step_1": {
+            "sampling_algorithm": {
+                "type": "random"
+            },
+            "search_space": {
+                "learning_rate": {
+                    "type": "uniform",
+                    "min_value": 0.01,
+                    "max_value": 0.9
+                },
+                "boosting": {
+                    "type": "choice",
+                    "values": [
+                        "gbdt",
+                        "dart"
+                    ]
+                }
+            },
+            "objective": {
+                "goal": "minimize",
+                "primary_metric": "test-multi_logloss"
+            },
+            "limits": {
+                "max_concurrent_trials": 2,
+                "max_total_trials": 3
+            }
+        }
+    }
+}

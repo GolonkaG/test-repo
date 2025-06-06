@@ -37,6 +37,9 @@ dependencies = {file = ["requirements.txt"]}
 devel = {file = ["requirements-devel.txt"]}
 
 # automatically find packages
+generic = {file = ["requirements-generic.txt"]}
+sweep = {file = ["requirements-sweep.txt"]}
+xpress = {file = ["requirements-xpress.txt"]}
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true

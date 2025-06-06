@@ -1,0 +1,290 @@
+name: pipeline_1
+experiment: exp_1
+compute: small
+scope: pl_baby-care
+
+# Define inputs and outputs
+input_output_slots:
+  # This is an input slot with a value not produced by any step
+- name: i_love_fettuccini
+  type: basic
+  value:
+  - 42
+  - "a string"
+  - 11.22
+  - "Field: `name` from provider config: {provider.name}"
+
+  # This is a slot that can be used once as an output slot, and many times as an input one
+- name: i_love_popcorns
+  type: basic
+
+- name: nested_directories_test
+  type: basic
+
+  # This is a slot that can be used just as an output slot
+- name: html_artifact
+  artifact_path: html
+  type: mlflow_artifact
+
+  # This is a slot that can be used once as an output slot, and many times as an input one, but only on DBR
+- name: dbr_delta_table
+  type: delta_table
+
+  # This is an AML specific slot to pass file between steps
+- name: aml_asset_file
+  type: uri_file
+
+  # This is an AML specific slot to pass folder between steps
+- name: aml_asset_folder
+  type: uri_folder
+
+  # This is a Vertex AI specific slot to save output to an HTML file
+- name: vertex_html_report
+  type: vertex_artifact
+  vertex_type: HTML
+
+  # This is a Vertex AI specific slot to save output to a Markdown file
+- name: kfp_md_report
+  type: vertex_artifact
+  kfp_type: Markdown
+
+  # Some cloudfile
+- name: some_cloudfile_as_input
+  type: cloudfile
+  url: "cloud:///some/{run_id}/placeholder.json"
+
+  # Some cloudfile (output)
+- name: cloud_output_slot
+  type: cloudfile
+  url: "cloud://some/output.txt"
+
+- name: cloud_directory_slot
+  type: cloudfile
+  url: "cloud://some/{run_id}/output_dir"
+  is_dir: true
+
+  # This is a Vertex AI specific slot to save output to a CSV text file
+- name: vertex_csv_table
+  type: vertex_artifact
+  vertex_type: Dataset
+
+  # This is a Vertex AI specific slot to save output to a CSV text file
+- name: vertex_csv_mc_table
+  type: vertex_artifact
+  vertex_type: ClassificationMetrics
+
+  # This is a Vertex AI specific slot to save output to Markdown file with an embedded plot
+- name: vertex_md_plot
+  type: vertex_artifact
+  vertex_type: Plot
+
+  # This is a Vertex AI specific input slot to interact with BigQuery client
+- name: bigquery_slot
+  type: bigquery
+
+  # Final output of the pipeline 1 - for Rhea Local Provider (e.g. Cloud Run)
+- name: final_output_1
+  type: pipeline_output
+
+  # Final output of the pipeline 2 - for Rhea Local Provider (e.g. Cloud Run)
+- name: final_output_2
+  type: pipeline_output
+
+- name: model_uri
+  type: basic
+
+  # sweep trials output which will be used in sweep consumer to get data from best sweep trail
+- name: model_artifact
+  type: uri_file
+
+- name: adls_folder_with_subfolders_output
+  type: cloudfile
+  url: "abfss://azureml-adls-fs@pyrelval25amju33l2texdev.dfs.core.windows.net/"
+  is_dir: true
+
+- name: adls_folder_with_subfolders_input
+  type: cloudfile
+  url: "abfss://azureml-adls-fs@pyrelval25amju33l2texdev.dfs.core.windows.net/runid_{run_id}/"
+  is_dir: true
+
+- name: run_id
+  type: basic
+
+- name: api_output
+  type: pipeline_output
+
+- name: my_stream
+  type: streaming_output
+
+- name: my_stream_another
+  type: streaming_output
+
+- name: hot_reload
+  type: pipeline_output
+
+- name: param_check
+  type: pipeline_output
+
+steps:
+- name: pipe_1_step_1
+  class: pyrogai_relval_local.steps.pipe_1_step_1:Pipe1Step1
+  inputs:
+  - i_love_fettuccini
+  - some_cloudfile_as_input
+  - bigquery_slot
+  - adls_folder_with_subfolders_input
+  outputs:
+  - adls_folder_with_subfolders_output
+  - cloud_output_slot
+  - i_love_popcorns
+  - html_artifact
+  - dbr_delta_table
+  - aml_asset_file
+  - aml_asset_folder
+  - vertex_html_report
+  - kfp_md_report
+  - vertex_csv_table
+  - vertex_csv_mc_table
+  - vertex_md_plot
+  - model_uri
+  - cloud_directory_slot
+  - nested_directories_test
+- name: pipe_1_debug_info_step
+  class: "aif.pyrogai.steps.debug_info_step:DebugInfoStep"
+  run_after:
+  - pipe_1_step_1
+  inputs:
+  - i_love_fettuccini
+  - i_love_popcorns
+  - dbr_delta_table
+  - aml_asset_file
+  - aml_asset_folder
+  - kfp_md_report
+  - vertex_csv_table
+  - vertex_md_plot
+  - model_uri
+  - cloud_directory_slot
+- name: pipe_1_dqstep
+  class: aif.pyrogai.steps:DqStep
+  run_after:
+  - pipe_1_step_1
+    # Example - how to set list of environments on which specific step can run
+    # environment:
+    #   - local
+    #   - dev
+- name: pipe_1_step_2
+  class: pyrogai_relval_local.steps.pipe_1_step_2:Pipe1Step2
+  run_after:
+  - pipe_1_step_1
+  inputs:
+  - i_love_popcorns
+  - nested_directories_test
+  - dbr_delta_table
+  - aml_asset_file
+  - aml_asset_folder
+  - kfp_md_report
+  - vertex_csv_table
+  - vertex_md_plot
+  - model_uri
+  - cloud_directory_slot
+
+- name: pipe_1_step_3
+  class: pyrogai_relval_local.steps.pipe_1_step_3:Pipe1Step3
+  outputs:
+  - final_output_1
+  - final_output_2
+  run_after:
+  - pipe_1_step_1
+  - pipe_1_step_2
+  run_in_parallel:
+  - a: override_param_a_parallel_1
+    b: override_param_b_parallel_1
+  - a: override_param_a_parallel_2
+
+- name: pipe_2_step_1
+  class: pyrogai_relval_local.steps.pipe_2_step_1:Pipe2Step1
+  outputs:
+  - aml_asset_file
+  - run_id
+  - api_output
+  - my_stream
+  - my_stream_another
+  - hot_reload
+  - param_check
+
+- name: pipe_1_spark_step
+  class: pyrogai_relval_local.steps.pipe_1_spark_step:Pipe1StepSpark
+
+- name: pipe_1_xpress_step
+  class: pyrogai_relval_local.steps.pipe_1_xpress_step:Pipe1StepXpress
+  compute: large
+- class: pyrogai_relval_local.steps.pipe_1_sweep_step_1:PipeSweepStep1AmlSweepStep
+  name: sweep_step_1
+  outputs:
+  - model_artifact
+  platforms:
+  - AML
+
+- class: pyrogai_relval_local.steps.pipe_1_sweep_step_1:SweepConsumer
+  name: sweep_consumer
+  inputs:
+  - model_artifact
+  platforms:
+  - AML
+  run_after:
+  - sweep_step_1
+
+params:
+  init_param: init_value
+  empty_cli: value_to_override
+  empty_param:
+  some_json_encoded_parameter: |
+    {
+        "single_quotes": "aaa'''bbb",
+        "double_quotes": "aaa\"\"\"bbb"
+    }
+  random_state: 1
+  test_int: 1
+  description: some string with spaces
+  dqstep_unittests: false
+  # sweep step trails params below
+  boosting: gbdt
+  learning_rate: 0.1
+  metric_rate: multi_logloss
+  num_boost_round: 10
+  num_iterations: 16
+  num_leaves: 31
+  num_threads: 31
+  seed: 42
+  verbose: 0
+  # params for parallel run
+  a: 1
+  b: 2
+
+  aif__debug: true # enable debug output - we use it for tests - don't turn this off!
+  aif__profiler: gprof2dot
+
+  head_ref:      # used in release validation only, if null then model_release wont run
+
+schedules:
+- name: schedule_1
+  cron: 0 12 * * *
+  runtime_params:
+    test_int: 2
+    random_state: 100
+- name: schedule_2
+  cron: 0 13 * * *
+  runtime_params:
+    description: some description here
+  paused: true
+
+tags:
+  tag_name: test_tag
+platforms:
+- AML
+- DBR
+- IPAZero
+- LLICRJob
+- LLICRService
+- Local
+- Vertex

@@ -1,0 +1,3 @@
+# requirements for xpress step
+# Change the contet of this file to invalidate kfp/vertex base image cache: abc982
+xpress==9.3.6
