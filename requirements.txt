@@ -1,1 +1,1 @@
-pyrogai[local,local] @ git+https://github.com/procter-gamble/de-cf-pyrogai@b49feeea044dbba124079d3917865856baaa4d2e
+pyrogai[ipa,xp,local,local] @ git+https://github.com/procter-gamble/de-cf-pyrogai@b49feeea044dbba124079d3917865856baaa4d2e
