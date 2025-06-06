@@ -116,7 +116,7 @@ jobs:
       run: |
         # Set it to something like PYROGAI_EXTRA_REQUIREMENTS='requirements-this.txt requirements-that.txt'
         # Keep in mind that requirements.txt and requirements-devel.txt are already installed by default
-        echo "PYROGAI_EXTRA_REQUIREMENTS=" >> "$GITHUB_ENV"
+        echo "PYROGAI_EXTRA_REQUIREMENTS="requirements-generic.txt"" >> "$GITHUB_ENV"
 
     - name: PLACEHOLDER_PRE_INSTALL_END
       run: |
