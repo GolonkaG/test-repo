@@ -129,7 +129,7 @@ jobs:
         az --version || echo "Azure CLI is not installed."
 
     - name: Enable Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3.1.2
+      uses: actions/setup-python@v5.6.0
       with:
         python-version: ${{ matrix.python-version }}
 

@@ -183,7 +183,7 @@ jobs:
 
       # Enable Python for your testing
     - name: Enable Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v5.6.0
       with:
         python-version: ${{ matrix.python-version }}
 
