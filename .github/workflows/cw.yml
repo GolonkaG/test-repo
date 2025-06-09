@@ -199,7 +199,7 @@ jobs:
 
       # Check Markdown
       - name: Lint all Markdown files
-        uses: DavidAnson/markdownlint-cli2-action@v16
+        uses: DavidAnson/markdownlint-cli2-action@v20
         with:
           config: '.github/workflows/config/.markdownlint.yml'
           globs: '**/*.md'
