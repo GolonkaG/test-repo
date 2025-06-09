@@ -19,7 +19,7 @@ jobs:
        CW_RUNTIME_PYTHON_VERSION: '3.10'
     steps:
       - name: Login to the GitHub Container Registry for getting Continuous Winning
-        uses: azure/docker-login@v1
+        uses: azure/docker-login@v2
         with:
           login-server: ghcr.io
           username: pgcw
@@ -45,7 +45,7 @@ jobs:
         CW_RUNTIME_PYTHON_VERSION: '3.10'
     steps:
       - name: Login to the GitHub Container Registry for getting Continuous Winning
-        uses: azure/docker-login@v1
+        uses: azure/docker-login@v2
         with:
           login-server: ghcr.io
           username: pgcw
