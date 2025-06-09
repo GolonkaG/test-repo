@@ -154,7 +154,7 @@ jobs:
             file.write(f'key={cache_key}\n')
 
     - name: Restore venv from cache for Python ${{ steps.get-exact-py-ver.outputs.python-version }}
-      uses: actions/cache/restore@v3
+      uses: actions/cache/restore@v4
       id: cache-venv
       with:
         path: .venv
@@ -214,7 +214,7 @@ jobs:
 
     - name: Save venv to Python dependencies to cache
       if: steps.cache-venv.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v3
+      uses: actions/cache/save@v4
       id: cache-save
       with:
         path: .venv
