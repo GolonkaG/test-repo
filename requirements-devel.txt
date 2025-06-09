@@ -13,7 +13,7 @@ flake8-tidy-imports==4.8.0
 flake8-print==4.0.0
 flake8-json==21.7.0
 black==22.12.0
-isort==5.11.4
+isort==6.0.1
 
 # Dependencies management
 pip-autoremove==0.10.0
