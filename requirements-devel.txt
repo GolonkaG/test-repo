@@ -23,7 +23,7 @@ pipreqs==0.4.11
 coverage==6.2
 pytest==6.2.5
 pytest-cov==3.0.0
-pytest-sugar==0.9.5
+pytest-sugar==1.0.0
 pytest-xdist==2.5.0
 pytest-html==3.1.1
 
